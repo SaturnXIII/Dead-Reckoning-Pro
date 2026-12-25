@@ -80,7 +80,7 @@ public class MainNavigationActivity extends AppCompatActivity implements SensorE
     private Button buttonPause;
     private Button buttonCalibrate;
     private Button buttonReset;
-    private Button buttonCenterMap;
+    private View buttonCenterMap;
     private ImageView imageDirectionArrow;
     private MaterialCardView cardDirection;
 
@@ -139,7 +139,17 @@ public class MainNavigationActivity extends AppCompatActivity implements SensorE
                         currentPosition = pathPoints.get(pathPoints.size() - 1);
                         
                         if (pathOverlay != null) {
-                            pathOverlay.setPoints(pathPoints);
+                            if (mapView != null && nisargpatel.deadreckoning.view.AltitudeTrack.hasAltitudeVariation(pathPoints)) {
+                                nisargpatel.deadreckoning.view.AltitudeTrack track =
+                                        new nisargpatel.deadreckoning.view.AltitudeTrack(mapView, pathOverlay, 10.0f);
+                                track.setPoints(pathPoints);
+                                pathOverlay.setPoints(new ArrayList<>());
+                                nisargpatel.deadreckoning.view.ElevationProfileView profile =
+                                        findViewById(R.id.elevationProfile);
+                                if (profile != null) profile.setPoints(pathPoints);
+                            } else {
+                                pathOverlay.setPoints(pathPoints);
+                            }
                         }
                         
                         if (textSteps != null) {
@@ -182,7 +192,7 @@ public class MainNavigationActivity extends AppCompatActivity implements SensorE
         buttonPause = findViewById(R.id.buttonPause);
         buttonCalibrate = findViewById(R.id.buttonCalibrate);
         buttonReset = findViewById(R.id.buttonReset);
-        buttonCenterMap = (Button) findViewById(R.id.buttonCenterMap);
+        buttonCenterMap = findViewById(R.id.buttonCenterMap);
         imageDirectionArrow = findViewById(R.id.imageDirectionArrow);
         cardDirection = findViewById(R.id.cardDirection);
 
@@ -222,6 +232,7 @@ public class MainNavigationActivity extends AppCompatActivity implements SensorE
     }
 
     private void registerSensors() {
+        if (isViewMode) return; // just viewing a saved trip: no sensors needed
         if (sensorGravity != null) {
             sensorManager.registerListener(this, sensorGravity, SensorManager.SENSOR_DELAY_FASTEST);
         }
@@ -253,6 +264,11 @@ public class MainNavigationActivity extends AppCompatActivity implements SensorE
     private void initializeMap() {
         mapView = findViewById(R.id.mapView);
         mapView.setTileSource(TileSourceFactory.MAPNIK);
+        if ((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES) {
+            // dark theme: dark map tiles too
+            mapView.getOverlayManager().getTilesOverlay().setColorFilter(org.osmdroid.views.overlay.TilesOverlay.INVERT_COLORS);
+        }
         mapView.setMultiTouchControls(true);
 
         IMapController mapController = mapView.getController();
@@ -270,7 +286,7 @@ public class MainNavigationActivity extends AppCompatActivity implements SensorE
         noGPSPathOverlay.getOutlinePaint().setStrokeCap(Paint.Cap.ROUND);
         mapView.getOverlays().add(noGPSPathOverlay);
         
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+        if (!isViewMode && ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED) {
             locationOverlay = new MyLocationNewOverlay(new GpsMyLocationProvider(this), mapView);
             locationOverlay.enableMyLocation();
@@ -304,6 +320,7 @@ public class MainNavigationActivity extends AppCompatActivity implements SensorE
 
     @SuppressLint("MissingPermission")
     private void startLocationUpdates() {
+        if (isViewMode) return; // just viewing a saved trip: no GPS needed
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED) {
             LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000)

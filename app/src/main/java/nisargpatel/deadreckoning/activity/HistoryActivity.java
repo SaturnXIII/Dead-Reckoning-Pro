@@ -149,6 +149,7 @@ public class HistoryActivity extends AppCompatActivity implements TripAdapter.On
             .setTitle(trip.getName() != null ? trip.getName() : getString(R.string.trip))
             .setMessage(details)
             .setPositiveButton(R.string.view_on_map, (d, w) -> viewTripOnMap(trip))
+            .setNeutralButton(R.string.btn_3d, (d, w) -> viewTrip3D(trip))
             .setNegativeButton(R.string.close, null)
             .show();
     }
@@ -231,6 +232,12 @@ public class HistoryActivity extends AppCompatActivity implements TripAdapter.On
         } catch (Exception e) {
             Toast.makeText(this, getString(R.string.error, e.getMessage()), Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void viewTrip3D(Trip trip) {
+        Intent intent = new Intent(this, Track3DActivity.class);
+        intent.putExtra("trip_id", trip.getId());
+        startActivity(intent);
     }
 
     private void viewTripOnMap(Trip trip) {

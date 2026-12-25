@@ -1,5 +1,6 @@
 package nisargpatel.deadreckoning.sensor;
 
+import android.hardware.SensorManager;
 import android.location.Location;
 
 import org.osmdroid.util.GeoPoint;
@@ -66,6 +67,12 @@ public class DeadReckoningEngine {
         currentTrip = new Trip();
         turnEvents.clear();
         useManualHeading = false;
+        headingOffset = 0;
+        hardwareSteps = false;
+        hardwareStepCount = 0;
+        runStartT = -1;
+        headingCount = 0;
+        referencePressure = filteredPressure; // altitude 0 = where tracking started
         
         currentX = 0;
         currentY = 0;
@@ -107,6 +114,7 @@ public class DeadReckoningEngine {
         accumulatedHeadingChange = 0;
         stepsSinceLastTurn = 0;
         isTurning = false;
+        referencePressure = Float.NaN;
         
         startLocation = null;
         lastGPSLocation = null;
@@ -125,10 +133,13 @@ public class DeadReckoningEngine {
             headingEstimator.updateGyroscope(gyro, timestamp);
         }
         
-        if (gravity != null && magnetic != null) {
+        if (!useOrientationTracker && gravity != null && magnetic != null) {
             previousHeading = currentHeading;
             if (!useManualHeading) {
-                currentHeading = headingEstimator.getHeadingDegrees();
+                double base = useOrientationTracker
+                        ? orientationTracker.getHeading()
+                        : headingEstimator.getHeadingDegrees();
+                currentHeading = normalize360(base + headingOffset);
             }
             detectTurn();
         }
@@ -156,7 +167,7 @@ public class DeadReckoningEngine {
                     break;
             }
             
-            if (detected) {
+            if (detected && !hardwareSteps && !isHandlingPhone()) {
                 updatePosition();
                 stepsSinceLastTurn++;
             }
@@ -165,6 +176,7 @@ public class DeadReckoningEngine {
     
     public void addAndroidStep() {
         if (!isRunning) return;
+        if (isHandlingPhone()) return;
         
         androidStepCount++;
         
@@ -229,7 +241,11 @@ public class DeadReckoningEngine {
     
     private void updatePosition() {
         double strideLength = stepCounter.getStrideLength();
-        double correctedHeading = gpsCalibrator.correctHeading(currentHeading);
+        // Heading for this step: smoothed over the last ~1.2 s so the sway of the
+        // phone during each stride (strong in a pocket) does not zig-zag the track.
+        double correctedHeading = (useOrientationTracker && !useManualHeading)
+                ? getStepHeading()
+                : currentHeading;
         double headingRadians = Math.toRadians(correctedHeading);
         
         double deltaX = strideLength * Math.sin(headingRadians);
@@ -242,6 +258,9 @@ public class DeadReckoningEngine {
         if (currentTrip != null) {
             GeoPoint point = calculateGeoPoint(currentX, currentY);
             if (point != null) {
+                if (hasAltitude()) {
+                    point.setAltitude(getRelativeAltitude());
+                }
                 currentTrip.addPoint(point);
             }
         }
@@ -270,20 +289,22 @@ public class DeadReckoningEngine {
             lastGPSLocation = location;
             
             if (currentTrip != null) {
-                currentTrip.addPoint(new GeoPoint(location.getLatitude(), location.getLongitude()));
+                GeoPoint startPoint = new GeoPoint(location.getLatitude(), location.getLongitude());
+                if (hasAltitude()) {
+                    startPoint.setAltitude(getRelativeAltitude());
+                }
+                currentTrip.addPoint(startPoint);
             }
             return;
         }
         
-        gpsCalibrator.addCalibrationPoint(
-            location,
-            currentX,
-            currentY
-        );
-        
-        double[] corrected = gpsCalibrator.correctPosition(currentX, currentY, currentHeading);
-        currentX = corrected[0];
-        currentY = corrected[1];
+        // With a good GPS fix the position simply follows GPS. (The old calibrator rescaled
+        // the whole position on every fix and learned a heading bias from noisy 1-second GPS
+        // bearings, which distorted and rotated the track - it is no longer applied.)
+        double lat0 = Math.toRadians(startLocation.getLatitude());
+        double earthRadius = 6371000;
+        currentY = Math.toRadians(location.getLatitude() - startLocation.getLatitude()) * earthRadius;
+        currentX = Math.toRadians(location.getLongitude() - startLocation.getLongitude()) * earthRadius * Math.cos(lat0);
         
         lastGPSLocation = location;
     }
@@ -297,10 +318,50 @@ public class DeadReckoningEngine {
     }
     
     public double getHeading() {
-        return gpsCalibrator.correctHeading(currentHeading);
+        return currentHeading;
+    }
+
+    // Recent headings for step smoothing (circular mean).
+    private static final int HEADING_HIST = 128;
+    private static final long STEP_HEADING_WINDOW_NS = 1_200_000_000L;
+    private final long[] headingT = new long[HEADING_HIST];
+    private final double[] headingSin = new double[HEADING_HIST];
+    private final double[] headingCos = new double[HEADING_HIST];
+    private int headingPos = 0;
+    private int headingCount = 0;
+    private long lastHeadingT = 0;
+
+    private void recordHeading(long t, double deg) {
+        double r = Math.toRadians(deg);
+        headingT[headingPos] = t;
+        headingSin[headingPos] = Math.sin(r);
+        headingCos[headingPos] = Math.cos(r);
+        headingPos = (headingPos + 1) % HEADING_HIST;
+        if (headingCount < HEADING_HIST) headingCount++;
+        lastHeadingT = t;
+    }
+
+    /** Walking direction for the current step: circular mean of the last ~1.2 s. */
+    public double getStepHeading() {
+        if (headingCount == 0) return currentHeading;
+        double sx = 0;
+        double cx = 0;
+        int used = 0;
+        for (int i = 0; i < headingCount; i++) {
+            if (lastHeadingT - headingT[i] <= STEP_HEADING_WINDOW_NS) {
+                sx += headingSin[i];
+                cx += headingCos[i];
+                used++;
+            }
+        }
+        if (used == 0 || (Math.abs(sx) < 1e-9 && Math.abs(cx) < 1e-9)) return currentHeading;
+        return normalize360(Math.toDegrees(Math.atan2(sx, cx)));
     }
     
     public int getStepCount() {
+        if (hardwareSteps) {
+            return hardwareStepCount;
+        }
         switch (stepMode) {
             case DYNAMIC:
                 return stepCounter.getStepCount();
@@ -391,6 +452,12 @@ public class DeadReckoningEngine {
     public void turnLeft() {
         if (!isRunning) return;
         
+        if (compassFollow) {
+            setFixedHeading(getHeading() + (-MANUAL_TURN_ANGLE));
+            addManualTurnEvent(TurnEvent.TurnType.LEFT, -MANUAL_TURN_ANGLE);
+            return;
+        }
+
         useManualHeading = true;
         currentHeading -= MANUAL_TURN_ANGLE;
         
@@ -404,6 +471,12 @@ public class DeadReckoningEngine {
     public void turnRight() {
         if (!isRunning) return;
         
+        if (compassFollow) {
+            setFixedHeading(getHeading() + (MANUAL_TURN_ANGLE));
+            addManualTurnEvent(TurnEvent.TurnType.RIGHT, MANUAL_TURN_ANGLE);
+            return;
+        }
+
         useManualHeading = true;
         currentHeading += MANUAL_TURN_ANGLE;
         
@@ -417,6 +490,12 @@ public class DeadReckoningEngine {
     public void turnAround() {
         if (!isRunning) return;
         
+        if (compassFollow) {
+            setFixedHeading(getHeading() + 180);
+            addManualTurnEvent(TurnEvent.TurnType.UTURN, 180);
+            return;
+        }
+
         useManualHeading = true;
         currentHeading += 180;
         
@@ -444,7 +523,145 @@ public class DeadReckoningEngine {
         }
     }
     
+    // Android's own step detector (TYPE_STEP_DETECTOR): reliable in hand and in a pocket.
+    // Once it reports a step, it replaces the accelerometer-based detection.
+    private boolean hardwareSteps = false;
+    private int hardwareStepCount = 0;
+
+    public void onHardwareStep() {
+        if (!isRunning) return;
+        hardwareSteps = true;
+        hardwareStepCount++;
+        if (isHandlingPhone()) return;
+        updatePosition();
+        stepsSinceLastTurn++;
+    }
+
+    // Fused orientation (TYPE_ROTATION_VECTOR) with carry-position change handling.
+    private final OrientationTracker orientationTracker = new OrientationTracker();
+    private boolean useOrientationTracker = false;
+
+    /** Feed TYPE_ROTATION_VECTOR samples. Once data arrives it replaces the old estimator. */
+    public void updateRotationVector(float[] values, long timestamp) {
+        orientationTracker.update(values, timestamp);
+        useOrientationTracker = orientationTracker.hasData();
+        if (isRunning && !useManualHeading) {
+            previousHeading = currentHeading;
+            currentHeading = normalize360(orientationTracker.getHeading() + headingOffset);
+            if (!orientationTracker.isHandling()) {
+                recordHeading(timestamp, currentHeading);
+            }
+            detectTurn();
+        }
+        if (isRunning && runStartT < 0) {
+            runStartT = timestamp;
+        }
+    }
+
+    // North alignment: the gyro-based game rotation vector gives smooth, magnet-immune turns,
+    // the magnetic rotation vector gives true north. North is taken from the magnetometer only
+    // before tracking and during the first seconds of it, then frozen, so steel, rails and
+    // buildings can no longer bend the track.
+    private static final long NORTH_ALIGN_NS = 5_000_000_000L;
+    private long runStartT = -1;
+
+    public void updateMagneticRotationVector(float[] values, long timestamp) {
+        boolean allow = !isRunning || runStartT < 0 || timestamp - runStartT < NORTH_ALIGN_NS;
+        orientationTracker.updateNorthReference(values, allow);
+    }
+
+    /** True while the phone is being moved to a new carry position (steps are ignored). */
+    public boolean isHandlingPhone() {
+        return useOrientationTracker && orientationTracker.isHandling();
+    }
+
+    /**
+     * Keep the current walking direction after the phone has been moved
+     * (e.g. when tracking resumes after a pause).
+     */
+    public void holdHeadingAcrossReposition() {
+        if (useOrientationTracker) {
+            orientationTracker.requestReanchor(normalize360(currentHeading - headingOffset));
+        }
+    }
+
+    /** Used when tracking without any GPS fix: anchor the track at a chosen point. */
+    public void ensureStartLocation(double lat, double lon) {
+        if (startLocation != null) return;
+        Location l = new Location("manual");
+        l.setLatitude(lat);
+        l.setLongitude(lon);
+        startLocation = l;
+        lastGPSLocation = l;
+        currentX = 0;
+        currentY = 0;
+        if (currentTrip != null) {
+            GeoPoint p = new GeoPoint(lat, lon);
+            if (hasAltitude()) {
+                p.setAltitude(getRelativeAltitude());
+            }
+            currentTrip.addPoint(p);
+        }
+    }
+
+    // Barometric altimeter: altitude relative to the point where tracking started.
+    private static final float PRESSURE_SMOOTHING = 0.1f;
+    private float filteredPressure = Float.NaN;
+    private float referencePressure = Float.NaN;
+
+    public void updatePressure(float hPa) {
+        if (hPa <= 0) return;
+        if (Float.isNaN(filteredPressure)) {
+            filteredPressure = hPa;
+        } else {
+            filteredPressure += PRESSURE_SMOOTHING * (hPa - filteredPressure);
+        }
+        if (isRunning && Float.isNaN(referencePressure)) {
+            referencePressure = filteredPressure;
+        }
+    }
+
+    public boolean hasAltitude() {
+        return !Float.isNaN(referencePressure) && !Float.isNaN(filteredPressure);
+    }
+
+    /** Metres above (+) or below (-) the start point. */
+    public double getRelativeAltitude() {
+        if (!hasAltitude()) return 0.0;
+        return SensorManager.getAltitude(referencePressure, filteredPressure);
+    }
+
+    // Compass-follow mode: heading keeps tracking the compass/gyro.
+    // setFixedHeading() and the turn buttons only shift a correction offset.
+    private boolean compassFollow = true;
+    private double headingOffset = 0;
+
+    public void setCompassFollow(boolean follow) {
+        compassFollow = follow;
+        if (follow) {
+            useManualHeading = false;
+        }
+    }
+
+    public boolean isCompassFollow() {
+        return compassFollow;
+    }
+
+    private static double normalize360(double deg) {
+        double d = deg % 360.0;
+        if (d < 0) d += 360.0;
+        return d;
+    }
+
     public void setFixedHeading(double heading) {
+        if (compassFollow) {
+            double delta = heading - getHeading();
+            headingOffset = normalize360(headingOffset + delta);
+            currentHeading = normalize360(currentHeading + delta);
+            previousHeading = currentHeading;
+            useManualHeading = false;
+            return;
+        }
         currentHeading = heading;
         useManualHeading = true;
     }

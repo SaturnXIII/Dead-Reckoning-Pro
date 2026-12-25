@@ -107,6 +107,10 @@
             android:exported="false">
         </activity>
         <activity
+            android:name="nisargpatel.deadreckoning.activity.Track3DActivity"
+            android:label="Trip 3D"
+            android:exported="false" />
+        <activity
             android:name="nisargpatel.deadreckoning.activity.HistoryActivity"
             android:label="@string/nav_history"
             android:configChanges="orientation|keyboardHidden|screenSize"
@@ -135,6 +139,11 @@
             android:exported="false">
         </activity>
 
+        <service
+            android:name="nisargpatel.deadreckoning.service.RecordingService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="location" />
         <service
             android:name="nisargpatel.deadreckoning.service.TrackingService"
             android:enabled="true"

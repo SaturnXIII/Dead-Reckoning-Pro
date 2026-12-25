@@ -29,6 +29,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import nisargpatel.deadreckoning.service.RecordingService;
 
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationCallback;
@@ -53,6 +54,7 @@ import org.osmdroid.views.overlay.gestures.RotationGestureOverlay;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import nisargpatel.deadreckoning.R;
 import nisargpatel.deadreckoning.model.Marker;
@@ -79,6 +81,13 @@ public class MapFragment extends Fragment implements SensorEventListener {
     private Sensor sensorMagnetic;
     private Sensor sensorGyroscope;
     private Sensor sensorLinearAcceleration;
+    private Sensor sensorPressure;
+    private Sensor sensorRotationVector;
+    private Sensor sensorGameRotationVector;
+    private Sensor sensorStepDetector;
+    private boolean wasHandlingPhone = false;
+    private nisargpatel.deadreckoning.view.AltitudeTrack altitudeTrack;
+    private nisargpatel.deadreckoning.view.ElevationProfileView elevationProfile;
 
     private DeadReckoningEngine deadReckoningEngine;
     private PreciseHeadingEstimator headingEstimator;
@@ -166,6 +175,7 @@ public class MapFragment extends Fragment implements SensorEventListener {
         textSteps = view.findViewById(R.id.textSteps);
         textDistance = view.findViewById(R.id.textDistance);
         textHeading = view.findViewById(R.id.textHeading);
+        elevationProfile = view.findViewById(R.id.elevationProfile);
         textGPSAccuracy = view.findViewById(R.id.textGPSAccuracy);
         textGPSStatus = view.findViewById(R.id.textGPSStatus);
         textTurnIndicator = view.findViewById(R.id.textTurnIndicator);
@@ -213,7 +223,7 @@ public class MapFragment extends Fragment implements SensorEventListener {
             if (deadReckoningEngine != null && isTracking && forceNoGPSMode) {
                 deadReckoningEngine.turnLeft();
                 noGPSFixedHeading = deadReckoningEngine.getHeading();
-                showTurnIndicator("Left ↰");
+                showTurnIndicator(getString(R.string.ind_left));
             }
         });
         
@@ -221,7 +231,7 @@ public class MapFragment extends Fragment implements SensorEventListener {
             if (deadReckoningEngine != null && isTracking && forceNoGPSMode) {
                 deadReckoningEngine.turnRight();
                 noGPSFixedHeading = deadReckoningEngine.getHeading();
-                showTurnIndicator("Right ↱");
+                showTurnIndicator(getString(R.string.ind_right));
             }
         });
         
@@ -229,7 +239,7 @@ public class MapFragment extends Fragment implements SensorEventListener {
             if (deadReckoningEngine != null && isTracking && forceNoGPSMode) {
                 deadReckoningEngine.turnAround();
                 noGPSFixedHeading = deadReckoningEngine.getHeading();
-                showTurnIndicator("U-Turn 🔄");
+                showTurnIndicator(getString(R.string.ind_uturn));
             }
         });
 
@@ -262,11 +272,15 @@ public class MapFragment extends Fragment implements SensorEventListener {
         if (isPaused) {
             buttonPause.setText(R.string.resume);
             buttonPause.setIconResource(R.drawable.ic_play);
-            Toast.makeText(requireContext(), "Tracking paused", Toast.LENGTH_SHORT).show();
+            Toast.makeText(requireContext(), getString(R.string.toast_paused), Toast.LENGTH_SHORT).show();
         } else {
+            // The phone may have been moved while paused: keep the walking direction from before.
+            if (deadReckoningEngine != null) {
+                deadReckoningEngine.holdHeadingAcrossReposition();
+            }
             buttonPause.setText(R.string.pause);
             buttonPause.setIconResource(R.drawable.ic_pause);
-            Toast.makeText(requireContext(), "Tracking resumed", Toast.LENGTH_SHORT).show();
+            Toast.makeText(requireContext(), getString(R.string.toast_resumed), Toast.LENGTH_SHORT).show();
         }
     }
     
@@ -286,14 +300,43 @@ public class MapFragment extends Fragment implements SensorEventListener {
             } else if (lastKnownGPS != null && currentPosition != null) {
                 lastDeadReckoningPoint = currentPosition;
             }
+
+            if (lastDeadReckoningPoint == null && mapView != null) {
+                // No GPS fix at all: start the track at the centre of the map
+                org.osmdroid.api.IGeoPoint centre = mapView.getMapCenter();
+                lastDeadReckoningPoint = new GeoPoint(centre.getLatitude(), centre.getLongitude());
+                currentPosition = lastDeadReckoningPoint;
+                Toast.makeText(requireContext(), getString(R.string.toast_no_fix), Toast.LENGTH_LONG).show();
+            }
+
+            if (lastDeadReckoningPoint != null) {
+                if (deadReckoningEngine != null) {
+                    deadReckoningEngine.ensureStartLocation(
+                            lastDeadReckoningPoint.getLatitude(), lastDeadReckoningPoint.getLongitude());
+                }
+                if (noGPSPathPoints.isEmpty()) {
+                    GeoPoint first = new GeoPoint(lastDeadReckoningPoint.getLatitude(), lastDeadReckoningPoint.getLongitude());
+                    if (deadReckoningEngine != null && deadReckoningEngine.hasAltitude()) {
+                        first.setAltitude(deadReckoningEngine.getRelativeAltitude());
+                    }
+                    noGPSPathPoints.add(first);
+                }
+            }
+
+            // Really stop using GPS: no location updates, no GPS dot, no map following it
+            setGpsActive(false);
+            updateDeadReckoningMarker(lastDeadReckoningPoint);
             
             if (deadReckoningEngine != null) {
+                deadReckoningEngine.setCompassFollow(!isManualMode);
                 lastDeadReckoningDistance = deadReckoningEngine.getDistance();
                 noGPSFixedHeading = deadReckoningEngine.getHeading();
                 deadReckoningEngine.setFixedHeading(noGPSFixedHeading);
             }
             
-            Toast.makeText(requireContext(), "Mode: No GPS - Straight line, use arrows to turn", Toast.LENGTH_SHORT).show();
+            Toast.makeText(requireContext(), isManualMode
+                    ? getString(R.string.toast_nogps_manual)
+                    : getString(R.string.toast_nogps_auto), Toast.LENGTH_SHORT).show();
         } else {
             buttonNoGPS.setBackgroundColor(ContextCompat.getColor(requireContext(), android.R.color.transparent));
             buttonNoGPS.setTextColor(ContextCompat.getColor(requireContext(), R.color.colorPrimary));
@@ -303,7 +346,8 @@ public class MapFragment extends Fragment implements SensorEventListener {
             if (deadReckoningEngine != null) {
                 deadReckoningEngine.resetToCompassHeading();
             }
-            Toast.makeText(requireContext(), "Mode: GPS (Compass)", Toast.LENGTH_SHORT).show();
+            setGpsActive(true);
+            Toast.makeText(requireContext(), getString(R.string.toast_gps_mode), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -345,6 +389,12 @@ public class MapFragment extends Fragment implements SensorEventListener {
     }
 
     private void centerOnGPS() {
+        if (forceNoGPSMode) {
+            if (currentPosition != null) {
+                mapView.getController().animateTo(currentPosition);
+            }
+            return;
+        }
         if (lastKnownGPS != null) {
             IMapController mapController = mapView.getController();
             mapController.animateTo(new GeoPoint(lastKnownGPS.getLatitude(), lastKnownGPS.getLongitude()));
@@ -358,28 +408,31 @@ public class MapFragment extends Fragment implements SensorEventListener {
     private void toggleTurnMode() {
         turnModePrefs.toggleTurnMode();
         isManualMode = turnModePrefs.getTurnMode() == TurnModePreferences.TurnMode.MANUAL;
+        if (deadReckoningEngine != null) {
+            deadReckoningEngine.setCompassFollow(!isManualMode);
+        }
         updateTurnModeUI();
         
-        String mode = isManualMode ? "Manual" : "Auto";
-        Toast.makeText(requireContext(), "Mode: " + mode, Toast.LENGTH_SHORT).show();
+        Toast.makeText(requireContext(), isManualMode ? R.string.toast_mode_manual : R.string.toast_mode_auto,
+                Toast.LENGTH_SHORT).show();
     }
 
     private void calibrateGPS() {
         if (deadReckoningEngine != null) {
             deadReckoningEngine.resetCalibration();
             Toast.makeText(requireContext(), R.string.gps_reset, Toast.LENGTH_LONG).show();
-            textGPSStatus.setText("GPS: Calibrating...");
+            textGPSStatus.setText(getString(R.string.gps_status_calibrating));
         }
     }
 
     private void updateTurnModeUI() {
         if (isManualMode) {
-            buttonModeToggle.setText("Mode: Manual");
+            buttonModeToggle.setText(R.string.btn_mode_manual);
             if (isTracking) {
                 manualTurnControls.setVisibility(View.VISIBLE);
             }
         } else {
-            buttonModeToggle.setText("Mode: Auto");
+            buttonModeToggle.setText(R.string.btn_mode_auto);
         manualTurnControls.setVisibility(View.GONE);
 
         if (buttonNoGPS != null) {
@@ -411,9 +464,28 @@ public class MapFragment extends Fragment implements SensorEventListener {
         sensorMagnetic = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
         sensorGyroscope = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
         sensorLinearAcceleration = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
+        sensorPressure = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE);
+        sensorRotationVector = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        sensorGameRotationVector = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+        if (sensorRotationVector == null) {
+            sensorGameRotationVector = null; // without a north reference fall back to one sensor
+        }
+        sensorStepDetector = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
     }
 
     private void registerSensors() {
+        if (sensorPressure != null) {
+            sensorManager.registerListener(this, sensorPressure, SensorManager.SENSOR_DELAY_UI);
+        }
+        if (sensorRotationVector != null) {
+            sensorManager.registerListener(this, sensorRotationVector, SensorManager.SENSOR_DELAY_GAME);
+        }
+        if (sensorGameRotationVector != null) {
+            sensorManager.registerListener(this, sensorGameRotationVector, SensorManager.SENSOR_DELAY_GAME);
+        }
+        if (sensorStepDetector != null) {
+            sensorManager.registerListener(this, sensorStepDetector, SensorManager.SENSOR_DELAY_FASTEST);
+        }
         if (sensorGravity != null) {
             sensorManager.registerListener(this, sensorGravity, SensorManager.SENSOR_DELAY_GAME);
         }
@@ -456,6 +528,58 @@ public class MapFragment extends Fragment implements SensorEventListener {
         }
     }
 
+    private org.osmdroid.views.overlay.Marker deadReckoningMarker;
+
+    private void setGpsActive(boolean active) {
+        if (active) {
+            startLocationUpdates();
+            if (locationOverlay != null) {
+                if (mapView != null && !mapView.getOverlays().contains(locationOverlay)) {
+                    mapView.getOverlays().add(locationOverlay);
+                }
+                locationOverlay.enableMyLocation();
+                locationOverlay.enableFollowLocation();
+            }
+            if (deadReckoningMarker != null && mapView != null) {
+                mapView.getOverlays().remove(deadReckoningMarker);
+                deadReckoningMarker = null;
+            }
+        } else {
+            stopLocationUpdates();
+            if (locationOverlay != null) {
+                locationOverlay.disableFollowLocation();
+                locationOverlay.disableMyLocation();
+                if (mapView != null) {
+                    mapView.getOverlays().remove(locationOverlay);
+                }
+            }
+            if (textGPSStatus != null) {
+                textGPSStatus.setText(R.string.gps_status_off);
+                textGPSStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.colorError));
+            }
+            if (textGPSAccuracy != null) {
+                textGPSAccuracy.setText("—");
+            }
+        }
+        if (mapView != null) mapView.invalidate();
+    }
+
+    private void updateDeadReckoningMarker(GeoPoint p) {
+        if (mapView == null || p == null) return;
+        if (deadReckoningMarker == null) {
+            deadReckoningMarker = new org.osmdroid.views.overlay.Marker(mapView);
+            deadReckoningMarker.setAnchor(org.osmdroid.views.overlay.Marker.ANCHOR_CENTER,
+                    org.osmdroid.views.overlay.Marker.ANCHOR_BOTTOM);
+            deadReckoningMarker.setTitle("Estimated position (no GPS)");
+            mapView.getOverlays().add(deadReckoningMarker);
+        }
+        deadReckoningMarker.setPosition(p);
+        if (!mapView.getBoundingBox().contains(p)) {
+            mapView.getController().animateTo(p);
+        }
+        mapView.invalidate();
+    }
+
     private void stopLocationUpdates() {
         if (fusedLocationClient != null && locationCallback != null) {
             fusedLocationClient.removeLocationUpdates(locationCallback);
@@ -465,6 +589,11 @@ public class MapFragment extends Fragment implements SensorEventListener {
     private void initMap(View view) {
         mapView = view.findViewById(R.id.mapView);
         mapView.setTileSource(TileSourceFactory.MAPNIK);
+        if ((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES) {
+            // dark theme: dark map tiles too
+            mapView.getOverlayManager().getTilesOverlay().setColorFilter(org.osmdroid.views.overlay.TilesOverlay.INVERT_COLORS);
+        }
         mapView.setMultiTouchControls(true);
         
         RotationGestureOverlay rotationGestureOverlay = new RotationGestureOverlay(requireContext(), mapView);
@@ -485,6 +614,7 @@ public class MapFragment extends Fragment implements SensorEventListener {
         noGPSPathOverlay.getOutlinePaint().setStrokeWidth(12.0f);
         noGPSPathOverlay.getOutlinePaint().setStrokeCap(Paint.Cap.ROUND);
         mapView.getOverlays().add(noGPSPathOverlay);
+        altitudeTrack = new nisargpatel.deadreckoning.view.AltitudeTrack(mapView, noGPSPathOverlay, 12.0f);
 
         MapEventsReceiver mReceive = new MapEventsReceiver() {
             @Override
@@ -517,11 +647,35 @@ public class MapFragment extends Fragment implements SensorEventListener {
         }
     }
 
+    private long lastPathRedraw = 0;
+
     private void updatePathOnMap() {
+        // With the screen off nothing needs drawing; with long tracks redraw at most once a second.
+        long now = android.os.SystemClock.uptimeMillis();
+        if (!isResumed() || now - lastPathRedraw < 1000) {
+            pathRedrawPending = true;
+            return;
+        }
+        lastPathRedraw = now;
+        pathRedrawPending = false;
+        redrawPathNow();
+    }
+
+    private boolean pathRedrawPending = false;
+
+    private void redrawPathNow() {
         if (!pathPoints.isEmpty()) {
             pathOverlay.setPoints(pathPoints);
         }
-        if (!noGPSPathPoints.isEmpty()) {
+        boolean colourByAltitude = altitudeTrack != null
+                && deadReckoningEngine != null && deadReckoningEngine.hasAltitude();
+        if (colourByAltitude) {
+            noGPSPathOverlay.setPoints(new ArrayList<>());
+            altitudeTrack.setPoints(noGPSPathPoints);
+            if (elevationProfile != null) elevationProfile.setPoints(noGPSPathPoints);
+        } else {
+            if (altitudeTrack != null) altitudeTrack.clear();
+            if (elevationProfile != null) elevationProfile.clear();
             noGPSPathOverlay.setPoints(noGPSPathPoints);
         }
         mapView.invalidate();
@@ -529,17 +683,21 @@ public class MapFragment extends Fragment implements SensorEventListener {
 
     private void initEngine() {
         deadReckoningEngine = new DeadReckoningEngine();
+        deadReckoningEngine.setCompassFollow(!isManualMode);
         headingEstimator = new PreciseHeadingEstimator();
         tripStorage = new TripStorage(requireContext());
     }
 
     public void startTracking() {
         if (!hasLocationPermission()) {
-            Toast.makeText(requireContext(), "GPS Permission required", Toast.LENGTH_LONG).show();
+            Toast.makeText(requireContext(), getString(R.string.toast_gps_perm), Toast.LENGTH_LONG).show();
             return;
         }
 
         isTracking = true;
+        RecordingService.start(requireContext());
+        autosaveHandler.removeCallbacks(autosaveRunnable);
+        autosaveHandler.postDelayed(autosaveRunnable, AUTOSAVE_MS);
         isPaused = false;
         
         StepCounterPreferences.StepMode stepMode = stepPrefs.getStepMode();
@@ -554,7 +712,10 @@ public class MapFragment extends Fragment implements SensorEventListener {
         lastDeadReckoningDistance = 0;
         noGPSFixedHeading = 0;
         
-        forceNoGPSMode = false;
+        if (forceNoGPSMode) {
+            forceNoGPSMode = false;
+            setGpsActive(true);
+        }
         if (buttonNoGPS != null) {
             buttonNoGPS.setBackgroundColor(ContextCompat.getColor(requireContext(), android.R.color.transparent));
             buttonNoGPS.setTextColor(ContextCompat.getColor(requireContext(), R.color.colorPrimary));
@@ -578,11 +739,15 @@ public class MapFragment extends Fragment implements SensorEventListener {
         }
 
         updatePathOnMap();
-        Toast.makeText(requireContext(), "Tracking started", Toast.LENGTH_SHORT).show();
+        Toast.makeText(requireContext(), getString(R.string.toast_started), Toast.LENGTH_SHORT).show();
     }
 
     public void stopTracking() {
         isTracking = false;
+        autosaveHandler.removeCallbacks(autosaveRunnable);
+        if (getContext() != null) {
+            RecordingService.stop(getContext());
+        }
         isPaused = false;
         deadReckoningEngine.stop();
 
@@ -598,10 +763,10 @@ public class MapFragment extends Fragment implements SensorEventListener {
 
         if (deadReckoningEngine.getCurrentTrip() != null) {
             tripStorage.saveTrip(deadReckoningEngine.getCurrentTrip());
-            Toast.makeText(requireContext(), "Trip saved", Toast.LENGTH_SHORT).show();
+            Toast.makeText(requireContext(), getString(R.string.toast_saved), Toast.LENGTH_SHORT).show();
         }
 
-        Toast.makeText(requireContext(), "Tracking stopped", Toast.LENGTH_SHORT).show();
+        Toast.makeText(requireContext(), getString(R.string.toast_stopped), Toast.LENGTH_SHORT).show();
     }
 
     private boolean hasLocationPermission() {
@@ -611,6 +776,7 @@ public class MapFragment extends Fragment implements SensorEventListener {
 
     private void handleGPSUpdate(Location location) {
         if (isPaused) return;
+        if (forceNoGPSMode) return; // No GPS mode: ignore any stray location update completely
         
         lastKnownGPS = location;
         
@@ -620,20 +786,20 @@ public class MapFragment extends Fragment implements SensorEventListener {
         GeoPoint gpsPoint = new GeoPoint(location.getLatitude(), location.getLongitude());
         
         if (forceNoGPSMode) {
-            textGPSStatus.setText("No GPS");
+            textGPSStatus.setText(R.string.gps_status_none);
             textGPSStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.colorError));
             useGPSForTrace = false;
         } else if (accuracy < 15) {
-            textGPSStatus.setText("GPS: OK");
+            textGPSStatus.setText(R.string.gps_status_ok);
             textGPSStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.colorSuccess));
             useGPSForTrace = true;
             lastGPSMoveTime = System.currentTimeMillis();
         } else if (accuracy < 25) {
-            textGPSStatus.setText("GPS: Fair");
+            textGPSStatus.setText(R.string.gps_status_fair);
             textGPSStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.colorWarning));
             useGPSForTrace = accuracy < 20;
         } else {
-            textGPSStatus.setText("GPS: Low");
+            textGPSStatus.setText(R.string.gps_status_low);
             textGPSStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.colorWarning));
             useGPSForTrace = false;
         }
@@ -688,6 +854,33 @@ public class MapFragment extends Fragment implements SensorEventListener {
         float[] values = event.values.clone();
 
         switch (event.sensor.getType()) {
+            case Sensor.TYPE_STEP_DETECTOR:
+                if (isTracking && !isPaused && deadReckoningEngine != null) {
+                    deadReckoningEngine.onHardwareStep();
+                    updateUI(true);
+                }
+                break;
+            case Sensor.TYPE_GAME_ROTATION_VECTOR:
+                // gyro + accelerometer only: smooth turns, not affected by steel or rails
+                if (deadReckoningEngine != null) {
+                    deadReckoningEngine.updateRotationVector(values, event.timestamp);
+                }
+                break;
+            case Sensor.TYPE_ROTATION_VECTOR:
+                if (deadReckoningEngine != null) {
+                    if (sensorGameRotationVector != null) {
+                        // used only to find magnetic north at the start
+                        deadReckoningEngine.updateMagneticRotationVector(values, event.timestamp);
+                    } else {
+                        deadReckoningEngine.updateRotationVector(values, event.timestamp);
+                    }
+                }
+                break;
+            case Sensor.TYPE_PRESSURE:
+                if (deadReckoningEngine != null) {
+                    deadReckoningEngine.updatePressure(values[0]);
+                }
+                break;
             case Sensor.TYPE_GRAVITY:
                 headingEstimator.updateGravity(values);
                 break;
@@ -709,14 +902,42 @@ public class MapFragment extends Fragment implements SensorEventListener {
         }
     }
 
+    // The accelerometer fires ~50 times a second; redrawing the screen that often only burns
+    // battery. Regular updates are limited to ~5 per second, steps always update at once.
+    private static final long UI_MIN_INTERVAL_MS = 200;
+    private long lastUiUpdate = 0;
+
     private void updateUI() {
+        updateUI(false);
+    }
+
+    private void updateUI(boolean force) {
         if (getActivity() == null) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (!force && now - lastUiUpdate < UI_MIN_INTERVAL_MS) return;
+        lastUiUpdate = now;
+        if (pathRedrawPending && isResumed() && now - lastPathRedraw >= 1000) {
+            updatePathOnMap();
+        }
         
         getActivity().runOnUiThread(() -> {
             textSteps.setText(String.valueOf(deadReckoningEngine.getStepCount()));
-            textDistance.setText(String.format("%.2f m", deadReckoningEngine.getDistance()));
+            if (deadReckoningEngine.hasAltitude()) {
+                textDistance.setText(getString(R.string.live_distance_height,
+                        deadReckoningEngine.getDistance(), deadReckoningEngine.getRelativeAltitude()));
+            } else {
+                textDistance.setText(String.format("%.2f m", deadReckoningEngine.getDistance()));
+            }
             double heading = deadReckoningEngine.getHeading();
             textHeading.setText(String.format("%.1f°", heading));
+
+            boolean handlingPhone = deadReckoningEngine.isHandlingPhone();
+            if (handlingPhone && !wasHandlingPhone) {
+                showTurnIndicator(getString(R.string.ind_phone_moved));
+            } else if (!handlingPhone && wasHandlingPhone) {
+                showTurnIndicator(getString(R.string.ind_phone_settled));
+            }
+            wasHandlingPhone = handlingPhone;
 
             if (imageDirectionArrow != null && cardDirection != null && isTracking) {
                 float rotation = (float) -heading;
@@ -727,15 +948,19 @@ public class MapFragment extends Fragment implements SensorEventListener {
             if (!isManualMode && deadReckoningEngine.isTurning()) {
                 double turnAmount = deadReckoningEngine.getAccumulatedHeadingChange();
                 if (turnAmount > 0) {
-                    showTurnIndicator("Left " + String.format("%.0f°", Math.abs(turnAmount)));
+                    showTurnIndicator(getString(R.string.ind_turn_left_deg, Math.abs(turnAmount)));
                 } else {
-                    showTurnIndicator("Right " + String.format("%.0f°", Math.abs(turnAmount)));
+                    showTurnIndicator(getString(R.string.ind_turn_right_deg, Math.abs(turnAmount)));
                 }
                 
                 if (forceNoGPSMode) {
                     noGPSFixedHeading = heading;
                     deadReckoningEngine.setFixedHeading(heading);
                 }
+            }
+
+            if (forceNoGPSMode && !isManualMode) {
+                noGPSFixedHeading = deadReckoningEngine.getStepHeading();
             }
 
             if (isPaused) return;
@@ -753,7 +978,11 @@ public class MapFragment extends Fragment implements SensorEventListener {
                     );
 
                     if (newPoint != null) {
+                        if (deadReckoningEngine.hasAltitude()) {
+                            newPoint.setAltitude(deadReckoningEngine.getRelativeAltitude());
+                        }
                         noGPSPathPoints.add(newPoint);
+                        updateDeadReckoningMarker(newPoint);
                         lastDeadReckoningPoint = newPoint;
                         currentPosition = newPoint;
                         updatePathOnMap();
@@ -819,10 +1048,18 @@ public class MapFragment extends Fragment implements SensorEventListener {
     public void onResume() {
         super.onResume();
         mapView.onResume();
+        if (pathOverlay != null && noGPSPathOverlay != null) {
+            redrawPathNow(); // catch up with what was recorded while the screen was off
+        }
         registerSensors();
-        startLocationUpdates();
+        if (!forceNoGPSMode) {
+            startLocationUpdates();
+        }
         
         isManualMode = turnModePrefs.getTurnMode() == TurnModePreferences.TurnMode.MANUAL;
+        if (deadReckoningEngine != null) {
+            deadReckoningEngine.setCompassFollow(!isManualMode);
+        }
         updateTurnModeUI();
         
         try {
@@ -834,15 +1071,42 @@ public class MapFragment extends Fragment implements SensorEventListener {
     public void onPause() {
         super.onPause();
         mapView.onPause();
-        // Keep sensors registered for background tracking
-        // sensorManager.unregisterListener(this);
-        
         try {
             requireContext().unregisterReceiver(screenStateReceiver);
         } catch (Exception ignored) {}
-        
-        stopLocationUpdates();
+
+        if (!isTracking) {
+            // Not recording: release sensors and GPS so the app does not drain the battery
+            // in the background. While recording they stay on (screen off, phone in pocket).
+            if (sensorManager != null) sensorManager.unregisterListener(this);
+            stopLocationUpdates();
+        }
     }
+
+    @Override
+    public void onDestroy() {
+        if (isTracking) {
+            stopTracking(); // saves the trip and stops the recording service
+        }
+        autosaveHandler.removeCallbacks(autosaveRunnable);
+        super.onDestroy();
+    }
+
+    // Autosave of the trip being recorded, so a dead battery or a killed app loses at most ~30 s.
+    private static final long AUTOSAVE_MS = 30_000L;
+    private final android.os.Handler autosaveHandler = new android.os.Handler(Looper.getMainLooper());
+    private final Runnable autosaveRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (isTracking && deadReckoningEngine != null && deadReckoningEngine.getCurrentTrip() != null
+                    && tripStorage != null) {
+                tripStorage.saveTrip(deadReckoningEngine.getCurrentTrip());
+            }
+            if (isTracking) {
+                autosaveHandler.postDelayed(this, AUTOSAVE_MS);
+            }
+        }
+    };
 
     private boolean isScreenOn = true;
     private final IntentFilter screenStateFilter = new IntentFilter();
@@ -1027,7 +1291,8 @@ public class MapFragment extends Fragment implements SensorEventListener {
     private void clearTracksOnly() {
         pathPoints.clear();
         noGPSPathPoints.clear();
-        updatePathOnMap();
+        pathOverlay.setPoints(new ArrayList<>());
+        redrawPathNow();
     }
 
     private void clearMarkersOnly() {

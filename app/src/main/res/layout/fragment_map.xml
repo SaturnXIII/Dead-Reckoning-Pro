@@ -143,7 +143,7 @@
                         style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="36dp"
-                        android:text="Mode: Auto"
+                        android:text="@string/btn_mode_auto"
                         android:textSize="11sp"
                         app:cornerRadius="18dp" />
 
@@ -153,7 +153,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="36dp"
                         android:layout_marginStart="4dp"
-                        android:text="No GPS"
+                        android:text="@string/btn_no_gps"
                         android:textSize="11sp"
                         app:cornerRadius="18dp" />
 
@@ -263,6 +263,17 @@
             app:tint="@android:color/white" />
 
     </LinearLayout>
+
+    <!-- Elevation profile (height vs distance), shown when the barometer gives data -->
+    <nisargpatel.deadreckoning.view.ElevationProfileView
+        android:id="@+id/elevationProfile"
+        android:layout_width="match_parent"
+        android:layout_height="120dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="84dp"
+        android:layout_marginBottom="104dp"
+        android:visibility="gone" />
 
     <!-- Start/Pause/Stop Controls at Bottom -->
     <LinearLayout

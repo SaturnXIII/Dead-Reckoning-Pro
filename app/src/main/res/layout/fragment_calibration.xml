@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background"
+    android:orientation="vertical">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/stride_length"
+            android:textAppearance="@style/CardTitle" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:id="@+id/textCalculatedStride"
+            android:textAppearance="@style/CardValue" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:id="@+id/textCalibrationStatus"
+            android:textColor="@color/textSecondary" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/calibration_walk_help"
+            android:textColor="@color/textPrimary"
+            android:paddingVertical="8dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:id="@+id/textProgress"
+            android:textColor="@color/colorPrimary" />
+
+        <com.google.android.material.button.MaterialButton
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:id="@+id/buttonStartCalibration"
+            android:text="@string/start_calibration" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/manual_calibration_desc"
+            android:textColor="@color/textPrimary"
+            android:paddingTop="16dp" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/known_distance_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/inputKnownDistance"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="numberDecimal" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/num_steps_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/inputKnownSteps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="number" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:id="@+id/buttonSaveCalibration"
+            android:text="@string/save" />
+
+        <com.google.android.material.button.MaterialButton
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:id="@+id/buttonResetCalibration"
+            android:text="@string/reset_calibration"
+            style="@style/Widget.MaterialComponents.Button.TextButton" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/step_counting_mode"
+            android:textAppearance="@style/CardTitle"
+            android:paddingTop="16dp" />
+
+        <RadioGroup
+            android:id="@+id/radioGroupStepMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@+id/radioAndroid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/android_desc" />
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@+id/radioDynamic"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/dynamic_desc" />
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@+id/radioStatic"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/static_desc" />
+        </RadioGroup>
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:id="@+id/switchAdaptive"
+            android:text="@string/adaptive_stride" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:id="@+id/switchRecord"
+            android:text="@string/record_sensors" />
+
+    </LinearLayout>
+    </ScrollView>
+</LinearLayout>

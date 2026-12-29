@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#1976D2</color>
+    <!-- Filled areas with white text or icons, in both themes -->
+    <color name="colorPrimaryFill">#1976D2</color>
+    <color name="onPrimary">#FFFFFF</color>
+    <color name="colorPrimaryDark">#1565C0</color>
+    <color name="colorPrimaryLight">#42A5F5</color>
+    <color name="colorAccent">#FF5722</color>
+    <color name="colorSuccess">#4CAF50</color>
+    <color name="colorError">#F44336</color>
+    <color name="colorWarning">#FF9800</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="textPrimary">#212121</color>
+    <color name="textSecondary">#757575</color>
+    <color name="divider">#BDBDBD</color>
+    <color name="background">#FAFAFA</color>
+    <color name="cardBackground">#FFFFFF</color>
+    <color name="creditsBackground">#B3FFFFFF</color>
+    <color name="thumbBackground">#E8EEF4</color>
+    <!-- The way back to the start -->
+    <color name="colorReturn">#43A047</color>
+</resources>

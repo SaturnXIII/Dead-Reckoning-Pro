@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_names">
+        <item>@string/set_theme_system</item>
+        <item>@string/set_theme_light</item>
+        <item>@string/set_theme_dark</item>
+    </string-array>
+    <string-array name="theme_values" translatable="false">
+        <item>system</item>
+        <item>light</item>
+        <item>dark</item>
+    </string-array>
+    <string-array name="language_names">
+        <item>@string/set_language_system</item>
+        <item>English</item>
+        <item>Français</item>
+        <item>Русский</item>
+    </string-array>
+    <string-array name="language_values" translatable="false">
+        <item />
+        <item>en</item>
+        <item>fr</item>
+        <item>ru</item>
+    </string-array>
+    <string-array name="track_colour_names">
+        <item>@string/set_track_source</item>
+        <item>@string/set_track_height</item>
+    </string-array>
+    <string-array name="track_colour_values" translatable="false">
+        <item>source</item>
+        <item>height</item>
+    </string-array>
+</resources>

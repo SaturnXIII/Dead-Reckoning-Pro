@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory
+        android:title="@string/set_look"
+        app:iconSpaceReserved="false">
+
+        <ListPreference
+            android:key="theme"
+            android:title="@string/set_theme"
+            android:defaultValue="system"
+            android:entries="@array/theme_names"
+            android:entryValues="@array/theme_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <ListPreference
+            android:key="language"
+            android:title="@string/set_language"
+            android:persistent="false"
+            android:entries="@array/language_names"
+            android:entryValues="@array/language_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/set_map"
+        app:iconSpaceReserved="false">
+
+        <SwitchPreferenceCompat
+            android:key="dark_map"
+            android:title="@string/set_dark_map"
+            android:defaultValue="true"
+            android:summary="@string/set_dark_map_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <ListPreference
+            android:key="track_colour"
+            android:title="@string/set_track_colour"
+            android:defaultValue="source"
+            android:entries="@array/track_colour_names"
+            android:entryValues="@array/track_colour_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:key="rotate_map"
+            android:title="@string/set_rotate_map"
+            android:defaultValue="false"
+            android:summary="@string/set_rotate_map_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:key="keep_screen_on"
+            android:title="@string/set_screen_on"
+            android:defaultValue="false"
+            android:summary="@string/set_screen_on_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <Preference
+            android:key="clear_tiles"
+            android:title="@string/set_clear_tiles"
+            android:summary="@string/set_clear_tiles_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/set_recording"
+        app:iconSpaceReserved="false">
+
+        <SwitchPreferenceCompat
+            android:key="learn_direction"
+            android:title="@string/set_direction"
+            android:defaultValue="true"
+            android:summary="@string/set_direction_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:key="vibrate"
+            android:title="@string/set_vibrate"
+            android:defaultValue="true"
+            android:summary="@string/set_vibrate_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:key="android_gps"
+            android:title="@string/set_android_gps"
+            android:defaultValue="false"
+            android:summary="@string/set_android_gps_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <Preference
+            android:key="steps"
+            android:title="@string/set_steps"
+            android:summary="@string/set_steps_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/set_system"
+        app:iconSpaceReserved="false">
+
+        <Preference
+            android:key="permissions"
+            android:title="@string/set_permissions"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <Preference
+            android:key="battery"
+            android:title="@string/set_battery"
+            android:summary="@string/set_battery_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/set_about"
+        app:iconSpaceReserved="false">
+
+        <Preference
+            android:key="guide"
+            android:title="@string/nav_guide"
+            android:summary="@string/set_guide_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <Preference
+            android:key="share_log"
+            android:title="@string/set_share_log"
+            android:summary="@string/set_share_log_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <Preference
+            android:key="source"
+            android:title="@string/set_source"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <Preference
+            android:key="version"
+            android:title="@string/set_version"
+            android:selectable="false"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <Preference
+            android:key="update"
+            android:title="@string/update_check"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:key="check_updates"
+            android:title="@string/update_auto"
+            android:defaultValue="true"
+            android:summary="@string/update_auto_info"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

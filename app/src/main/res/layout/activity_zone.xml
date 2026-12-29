@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="12dp"
+        android:text="@string/zone_hint"
+        android:textColor="@color/textPrimary" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="12dp"
+        android:layout_weight="1"
+        android:background="@color/colorAccent"
+        android:padding="3dp">
+
+        <org.osmdroid.views.MapView
+            android:id="@+id/mapZone"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/textZoneCredits"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:background="@color/creditsBackground"
+            android:paddingHorizontal="4dp"
+            android:textColor="@color/textPrimary"
+            android:textSize="9sp" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/spinnerZoneMap"
+            android:text="@string/zone_map"
+            android:textColor="@color/textSecondary"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/spinnerZoneMap"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/spinnerZoneDetail"
+            android:text="@string/zone_detail"
+            android:textColor="@color/textSecondary"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/spinnerZoneDetail"
+            android:layout_width="match_parent"
+            android:layout_height="48dp" />
+
+        <TextView
+            android:id="@+id/textZoneInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:minLines="2"
+            android:textColor="@color/textPrimary" />
+
+        <ProgressBar
+            android:id="@+id/progressZone"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/buttonZone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/zone_start" />
+    </LinearLayout>
+</LinearLayout>

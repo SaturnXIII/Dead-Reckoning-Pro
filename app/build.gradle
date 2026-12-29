@@ -1,0 +1,95 @@
+apply plugin: 'com.android.application'
+
+// Release signing comes from the environment (GitHub Secrets in CI); no key lives in the repository.
+def keystore = System.getenv('RELEASE_KEYSTORE_FILE')
+
+android {
+    namespace 'nisargpatel.deadreckoning'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.saturnxiii.deadreckoning'
+        minSdk 22
+        targetSdk 36
+        versionCode 4
+        versionName '3.1'
+        multiDexEnabled true
+    }
+
+    signingConfigs {
+        if (keystore) {
+            release {
+                storeFile file(keystore)
+                storePassword System.getenv('RELEASE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('RELEASE_KEY_ALIAS')
+                keyPassword System.getenv('RELEASE_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystore) signingConfig signingConfigs.release
+        }
+    }
+
+    sourceSets {
+        main {
+            java {
+                // Unreachable code of the old version, to be deleted from the repository.
+                exclude '**/bias/**', '**/dialog/**', '**/extra/**', '**/filewriting/**', '**/graph/**',
+                        '**/interfaces/**', '**/orientation/**', '**/permission/**',
+                        '**/activity/UserListActivity.java', '**/activity/UserActivity.java',
+                        '**/activity/DebugToolsActivity.java', '**/activity/StepCountActivity.java',
+                        '**/activity/StepCalibrationActivity.java', '**/activity/HeadingActivity.java',
+                        '**/activity/GraphActivity.java', '**/activity/DataCollectActivity.java',
+                        '**/activity/MainNavigationActivity.java', '**/activity/CalibrationActivity.java',
+                        '**/activity/HistoryActivity.java', '**/sensor/GPSCalibrator.java',
+                        '**/sensor/KalmanFilter.java', '**/sensor/PreciseHeadingEstimator.java',
+                        '**/sensor/EnhancedStepCounter.java', '**/stepcounting/DynamicStepCounter.java',
+                        '**/service/RecordingService.java'
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
+
+    lint {
+        // A call above minSdk crashes old phones: fail the build on it.
+        abortOnError true
+        checkReleaseBuilds false
+        checkOnly 'NewApi', 'InlinedApi', 'MissingPermission'
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.core:core:1.12.0'
+    implementation 'androidx.activity:activity:1.8.2'
+    implementation 'androidx.fragment:fragment:1.6.2'
+    implementation 'androidx.preference:preference:1.2.1'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.cardview:cardview:1.0.0'
+    implementation 'androidx.multidex:multidex:2.0.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'com.google.android.gms:play-services-location:21.0.1'
+    implementation 'org.osmdroid:osmdroid-android:6.1.18'
+    implementation 'com.google.code.gson:gson:2.10.1'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.15.1'
+    testImplementation 'androidx.test:core:1.6.1'
+}
